@@ -21,7 +21,7 @@ function App() {
   const [loginPassword, setLoginPassword] = useState('')
 
   useEffect(() => {
-    fetch('http://localhost:5000/api/test')
+    fetch('/api/test')
       .then((response) => response.json())
       .then((data) => setBackendStatus(data.message))
       .catch(() => setBackendStatus('Backend connection failed'))
@@ -58,7 +58,7 @@ function App() {
     setLoading(true)
 
     try {
-      const response = await fetch('http://localhost:5000/api/register', {
+      const response = await fetch('/api/register', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -100,7 +100,7 @@ function App() {
     setLoading(true)
 
     try {
-      const response = await fetch('http://localhost:5000/api/login', {
+      const response = await fetch('/api/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -136,7 +136,7 @@ function App() {
 
   async function fetchProfile(token = sessionStorage.getItem('token')) {
     try {
-      const response = await fetch('http://localhost:5000/api/profile', {
+      const response = await fetch('/api/profile', {
         headers: {
           Authorization: `Bearer ${token}`,
         },
