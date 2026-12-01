@@ -1,0 +1,122 @@
+
+#cloud-config
+
+package_update: true
+package_upgrade: true
+
+packages:
+  - ca-certificates
+  - curl
+  - git
+  - jq
+
+write_files:
+  - path: /usr/local/sbin/deploy-userhub.sh
+    permissions: '0755'
+    owner: root:root
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+
+      VAULT_NAME="userhub-secrets-ibmax001"
+      VAULT_URL="https://${VAULT_NAME}.vault.azure.net"
+      APP_DIR="/opt/UserHub"
+
+      echo "Installing Docker..."
+
+      install -m 0755 -d /etc/apt/keyrings
+
+      curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+        -o /etc/apt/keyrings/docker.asc
+
+      chmod a+r /etc/apt/keyrings/docker.asc
+
+      echo \
+        "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \
+        $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" \
+        > /etc/apt/sources.list.d/docker.list
+
+      apt-get update
+
+      apt-get install -y docker-ce docker-ce-cli containerd.io \
+        docker-buildx-plugin docker-compose-plugin
+
+      systemctl enable --now docker
+
+      echo "Cloning UserHub repository..."
+
+      if [ ! -d "$APP_DIR/.git" ]; then
+        git clone --depth 1 https://github.com/IBMAX001/UserHub.git "$APP_DIR"
+      fi
+
+      echo "Requesting Key Vault access token..."
+
+      TOKEN=""
+
+      for attempt in $(seq 1 30); do
+        TOKEN=$(curl -fsS \
+          -H "Metadata: true" \
+          "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net" \
+          | jq -r '.access_token // empty') || true
+
+        if [ -n "$TOKEN" ]; then
+          break
+        fi
+
+        sleep 10
+      done
+
+      if [ -z "$TOKEN" ]; then
+        echo "Could not obtain managed identity token."
+        exit 1
+      fi
+
+      echo "Retrieving application secrets..."
+
+      DB_PASSWORD=""
+      JWT_SECRET=""
+
+      for attempt in $(seq 1 30); do
+        DB_PASSWORD=$(curl -fsS \
+          -H "Authorization: Bearer $TOKEN" \
+          "${VAULT_URL}/secrets/DB-PASSWORD?api-version=7.4" \
+          | jq -r '.value // empty') || true
+
+        JWT_SECRET=$(curl -fsS \
+          -H "Authorization: Bearer $TOKEN" \
+          "${VAULT_URL}/secrets/JWT-SECRET?api-version=7.4" \
+          | jq -r '.value // empty') || true
+
+        if [ -n "$DB_PASSWORD" ] && [ -n "$JWT_SECRET" ]; then
+          break
+        fi
+
+        sleep 10
+      done
+
+      unset TOKEN
+
+      if [ -z "$DB_PASSWORD" ] || [ -z "$JWT_SECRET" ]; then
+        echo "Could not retrieve application secrets from Key Vault."
+        exit 1
+      fi
+
+      echo "Creating application environment file..."
+
+      umask 077
+
+      printf 'DB_PASSWORD=%s\nJWT_SECRET=%s\n' \
+        "$DB_PASSWORD" "$JWT_SECRET" > "$APP_DIR/.env"
+
+      unset DB_PASSWORD JWT_SECRET
+
+      echo "Starting UserHub..."
+
+      cd "$APP_DIR"
+
+      docker compose up -d --build
+
+      echo "UserHub deployment completed."
+
+runcmd:
+  - [ bash, -c, "/usr/local/sbin/deploy-userhub.sh > /var/log/userhub-deployment.log 2>&1" ]

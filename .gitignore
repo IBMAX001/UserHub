@@ -1,6 +1,42 @@
+
+# Node.js
 node_modules/
+dist/
+uploads/
+
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
-dist/
-uploads/
+
+# Terraform working directory and state
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.plan
+crash.log
+crash.*.log
+
+# Private keys and certificates
+*.pem
+*.key
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.plan
+crash.log
+crash.*.log
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
