@@ -40,3 +40,8 @@ crash.*.log
 *.key
 *.p12
 *.pfx
+
+
+
+# Temporary ACR and App Service Terraform work
+terraform-ACR/
